@@ -12,8 +12,8 @@
     "strategy 1 - generate_gemini_flash_essays - in": "dataset/TopicAlignment/json_dataset/gpt4Turbo",
     "strategy 1 - generate_gemini_flash_essays - out": "dataset/TopicAlignment/Strategy1/synthetic_essays/gpt4Turbo/gemini_flash_essays",
 
-    "strategy 1 - generate_gemini_flash-lite_essays - in": "dataset/TopicAlignment/json_dataset/gpt4Turbo",
-    "strategy 1 - generate_gemini_flash-lite_essays - out": "dataset/TopicAlignment/Strategy1/synthetic_essays/gpt4Turbo/gemini_flash-lite_essays",
+    "strategy 1 - generate_gemini_flash-lite_essays - in": "dataset/TopicAlignment/json_dataset/QwenOneshot",
+    "strategy 1 - generate_gemini_flash-lite_essays - out": "dataset/TopicAlignment/Strategy1/synthetic_essays/QwenOneshot/gemini_flash-lite_essays",
 
     "strategy 2 - generate_gemini_flash-lite - json_dataset_in": "dataset/TopicAlignment/json_dataset/gpt4TurboOneshot",
     "strategy 2 - generate_gemini_flash-lite - xml_dataset_in": "dataset/TopicAlignment/aes-pt/data/data",
