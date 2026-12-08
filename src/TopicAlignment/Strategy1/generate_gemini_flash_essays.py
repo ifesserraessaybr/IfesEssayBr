@@ -21,7 +21,7 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 if not GEMINI_API_KEY:
     raise ValueError("A variável GEMINI_API_KEY não foi encontrada no arquivo .env!")
 client = genai.Client(api_key=GEMINI_API_KEY)
-MODELO = 'gemini-3.5-flash'
+MODELO = 'gemini-3.5-flash' # Modelo do Gemini a ser utilizado
 
 # Carrega as configurações
 ARQUIVO_CONFIG = BASE_DIR / "config.json"
