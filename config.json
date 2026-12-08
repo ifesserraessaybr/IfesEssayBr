@@ -15,13 +15,17 @@
     "strategy 1 - generate_gemini_flash-lite_essays - in": "dataset/TopicAlignment/json_dataset/QwenOneshot",
     "strategy 1 - generate_gemini_flash-lite_essays - out": "dataset/TopicAlignment/Strategy1/synthetic_essays/QwenOneshot/gemini_flash-lite_essays",
 
-    "strategy 2 - generate_gemini_flash-lite - json_dataset_in": "dataset/TopicAlignment/json_dataset/gpt4TurboOneshot",
-    "strategy 2 - generate_gemini_flash-lite - xml_dataset_in": "dataset/TopicAlignment/aes-pt/data/data",
-    "strategy 2 - generate_gemini_flash-lite - out": "dataset/TopicAlignment/Strategy2/synthetic_essays/gemini_flash_lite",
+    "strategy 2 - generate_mistral_essays - json_dataset_in": "dataset/TopicAlignment/json_dataset/gpt4TurboOneshot",
+    "strategy 2 - generate_mistral_essays - xml_dataset_in": "dataset/TopicAlignment/aes-pt/data/data",
+    "strategy 2 - generate_mistral_essays - out": "dataset/TopicAlignment/Strategy2/synthetic_essays/mistral_essays",
 
-    "strategy 2 - generate_gemini_flash - json_dataset_in": "dataset/TopicAlignment/json_dataset/gpt4TurboOneshot",
-    "strategy 2 - generate_gemini_flash - xml_dataset_in": "dataset/TopicAlignment/aes-pt/data/data",
-    "strategy 2 - generate_gemini_flash - out": "dataset/TopicAlignment/Strategy2/synthetic_essays/gemini_flash",
+    "strategy 2 - generate_gemini_flash-lite_essays - json_dataset_in": "dataset/TopicAlignment/json_dataset/gpt4TurboOneshot",
+    "strategy 2 - generate_gemini_flash-lite_essays - xml_dataset_in": "dataset/TopicAlignment/aes-pt/data/data",
+    "strategy 2 - generate_gemini_flash-lite_essays - out": "dataset/TopicAlignment/Strategy2/synthetic_essays/gemini_flash_lite",
+
+    "strategy 2 - generate_gemini_flash_essays - json_dataset_in": "dataset/TopicAlignment/json_dataset/gpt4TurboOneshot",
+    "strategy 2 - generate_gemini_flash_essays - xml_dataset_in": "dataset/TopicAlignment/aes-pt/data/data",
+    "strategy 2 - generate_gemini_flash_essays - out": "dataset/TopicAlignment/Strategy2/synthetic_essays/gemini_flash",
 
     "strategy 2 - eval_gemini_flash - in": "dataset/TopicAlignment/Strategy2/synthetic_essays/gemini_flash",
     "strategy 2 - eval_gemini_flash - out": "dataset/TopicAlignment/Strategy2/results/gemini_flash_evaluations",

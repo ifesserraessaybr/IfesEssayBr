@@ -3,17 +3,14 @@ import json
 import re
 import asyncio
 import sys
-import time
 import unicodedata
 import nltk
 import json5
+import requests
 from dotenv import load_dotenv
-from google import genai
-from google.genai import types
-from google.genai import Client
 from pathlib import Path
 
-nltk.download('punkt')
+nltk.download('punkt', quiet=True)
 
 # Encontrar o arquivo 'document.py' na pasta do seu projeto e carregar o .env
 BASE_DIR = Path(__file__).resolve().parents[3]
@@ -26,22 +23,25 @@ ARQUIVO_CONFIG = BASE_DIR / "config.json"
 with ARQUIVO_CONFIG.open("r", encoding="utf-8") as arq:
     CONFIG = json.load(arq)
 
-# Configuração das pastas
-PASTA_ENTRADA_JSON = (BASE_DIR / CONFIG["strategy 2 - generate_gemini_flash - json_dataset_in"]).resolve()
-PASTA_ENTRADA_XML = (BASE_DIR / CONFIG["strategy 2 - generate_gemini_flash - xml_dataset_in"]).resolve()
-PASTA_SAIDA = (BASE_DIR / CONFIG["strategy 2 - generate_gemini_flash - out"]).resolve()
-ARQUIVO_PROCESSADOS = PASTA_SAIDA / "processados.txt"
+# Configuração das pastas (usa chaves específicas do Mistral se existirem no config.json,
+# ou reaproveita as entradas da Strategy 2 salvando em uma pasta separada "_mistral")
+PASTA_ENTRADA_JSON = (BASE_DIR / CONFIG["strategy 2 - generate_mistral_essays - json_dataset_in"]).resolve()
+PASTA_ENTRADA_XML = (BASE_DIR / CONFIG["strategy 2 - generate_mistral_essays - xml_dataset_in"]).resolve()
+PASTA_SAIDA = (BASE_DIR / CONFIG["strategy 2 - generate_mistral_essays - out"]).resolve()
+ARQUIVO_PROCESSADOS = os.path.join(PASTA_SAIDA, "processados_lite.txt")
 
 os.makedirs(PASTA_SAIDA, exist_ok=True)
 
-# Conexão com a API
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-if not GEMINI_API_KEY:
-    raise ValueError("A variável GEMINI_API_KEY não foi encontrada no arquivo .env!")
-client = Client(api_key=GEMINI_API_KEY)
+# Conexão com a API da Mistral
+MISTRAL_API_KEY = os.getenv("MISTRAL_API_KEY")
+if not MISTRAL_API_KEY:
+    raise ValueError("A variável MISTRAL_API_KEY não foi encontrada no arquivo .env!")
 
-# 3 requisições por vez para controle de cota RPM/TPM
-SEMAFORO = asyncio.Semaphore(3)
+MISTRAL_URL = "https://api.mistral.ai/v1/chat/completions"
+MODELO = "open-mistral-nemo"
+
+# 2 requisições simultâneas para evitar estouro rápido de RPS/RPM na Mistral
+SEMAFORO = asyncio.Semaphore(2)
 
 # Prompts
 PROMPT_800_1000 = (
@@ -88,10 +88,10 @@ def carregar_dados_dos_temas():
         print(f"[ERRO] PASTA_ENTRADA_JSON não encontrada: {PASTA_ENTRADA_JSON}")
         return mapa_temas
 
-    arquivos = [
+    arquivos = sorted(
         f for f in os.listdir(PASTA_ENTRADA_JSON)
         if f.endswith(".json") and not f.startswith("._") and "_gerado" not in f and f != "prompts_extraidos.json"
-    ]
+    )
     for arquivo in arquivos:
         caminho = os.path.join(PASTA_ENTRADA_JSON, arquivo)
         try:
@@ -127,10 +127,10 @@ def listar_todos_xmls_e_calcular_faixas():
         print(f"[ERRO] PASTA_ENTRADA_XML não encontrada no caminho: {PASTA_ENTRADA_XML}")
         return [], []
     
-    for pasta_tema in os.listdir(PASTA_ENTRADA_XML):
+    for pasta_tema in sorted(os.listdir(PASTA_ENTRADA_XML)):
         caminho_xml_dir = os.path.join(PASTA_ENTRADA_XML, pasta_tema, "xml")
         if os.path.exists(caminho_xml_dir):
-            xmls = [f for f in os.listdir(caminho_xml_dir) if f.endswith(".xml") and not f.startswith("._")]
+            xmls = sorted(f for f in os.listdir(caminho_xml_dir) if f.endswith(".xml") and not f.startswith("._"))
             for xml in xmls:
                 lista_tarefas_xml.append({
                     "pasta_tema": pasta_tema,
@@ -182,9 +182,16 @@ def salvar_processado(identificador_unico):
     with open(ARQUIVO_PROCESSADOS, "a", encoding="utf-8") as f:
         f.write(identificador_unico + "\n")
 
-# Conversa com a API do Gemini
+# Conversa com a API da Mistral
 
-async def chamar_gemini_unificado(prompt_instrucao, tema, texto_comando, texto_motivadores):
+def _requisicao_mistral_sincrona(payload):
+    headers = {
+        "Authorization": f"Bearer {MISTRAL_API_KEY}",
+        "Content-Type": "application/json"
+    }
+    return requests.post(MISTRAL_URL, json=payload, headers=headers, timeout=180)
+
+async def chamar_mistral_unificado(prompt_instrucao, tema, texto_comando, texto_motivadores):
     prompt_final = f"""
 Atue como avaliador e gerador especialista em redações ENEM. Execute obrigatoriamente as duas etapas integradas em um único JSON estruturado.
 
@@ -214,36 +221,54 @@ RETORNO OBRIGATÓRIO (JSON STRICT - SEM MARKDOWN):
   ]
 }}
 """
+    payload = {
+        "model": MODELO,
+        "messages": [
+            {
+                "role": "system",
+                "content": "Você é um avaliador e gerador especialista em redações do ENEM. Responda exclusivamente com um objeto JSON válido."
+            },
+            {
+                "role": "user",
+                "content": prompt_final
+            }
+        ],
+        "temperature": 0.7,
+        "max_tokens": 4096,
+        "response_format": {"type": "json_object"}
+    }
+
     async with SEMAFORO:
         for tentativa in range(10):
             try:
-                response = await client.aio.models.generate_content(
-                    model='gemini-3.5-flash',
-                    contents=prompt_final,
-                    config=types.GenerateContentConfig(
-                        response_mime_type="application/json",
-                        temperature=0.7
-                    ),
-                )
-                texto_resposta = response.text.strip()
-                if texto_resposta.startswith("```"):
-                    texto_resposta = re.sub(r"^```json\s*|```$", "", texto_resposta, flags=re.MULTILINE).strip()
-                return json.loads(texto_resposta)
-                
-            except Exception as e:
-                erro_msg = str(e)
-                tempo_espera = 15 
-                
-                if "429" in erro_msg or "RESOURCE_EXHAUSTED" in erro_msg:
-                    match = re.search(r"retry in ([0-9.]+)\s*s", erro_msg)
-                    if match:
-                        tempo_espera = int(float(match.group(1))) + 5  
-                    print(f"\n[Aviso Cota] Limite atingido para o tema '{tema}'. Aguardando cota por {tempo_espera}s antes de tentar novamente...")
+                resposta = await asyncio.to_thread(_requisicao_mistral_sincrona, payload)
+
+                if resposta.status_code == 200:
+                    dados = resposta.json()
+                    texto_resposta = dados["choices"][0]["message"]["content"].strip()
+                    if texto_resposta.startswith("```"):
+                        texto_resposta = re.sub(r"^```json\s*|```$", "", texto_resposta, flags=re.MULTILINE).strip()
+
+                    resultado_json = json.loads(texto_resposta)
+                    if not isinstance(resultado_json.get("mapeamento_frases"), list):
+                        raise ValueError("Campo 'mapeamento_frases' ausente ou inválido no JSON retornado.")
+                    return resultado_json
+
+                elif resposta.status_code == 429:
+                    retry_after = resposta.headers.get("Retry-After")
+                    tempo_espera = int(float(retry_after)) + 2 if retry_after and retry_after.replace(".", "", 1).isdigit() else 15
+                    print(f"\n[Aviso Cota] Limite 429 atingido para '{tema}'. Aguardando {tempo_espera}s...")
                 else:
-                    print(f"[Aviso API] Tentativa {tentativa + 1} falhou para o tema '{tema}': {e}")
-                
-                if tentativa < 9:
-                    await asyncio.sleep(tempo_espera)
+                    tempo_espera = 10
+                    print(f"[Aviso API] HTTP {resposta.status_code} (tentativa {tentativa + 1}) para '{tema}': {resposta.text[:300]}")
+
+            except Exception as e:
+                tempo_espera = 10
+                print(f"[Aviso API] Tentativa {tentativa + 1} falhou para o tema '{tema}': {e}")
+
+            if tentativa < 9:
+                await asyncio.sleep(tempo_espera)
+
         return None
 
 # Processamento de cada XML
@@ -261,7 +286,7 @@ async def processar_redacao_xml(info_xml, indice_atual, lista_faixas, dados_do_t
     
     prompt_escolhido, nome_faixa = obter_prompt_por_indice(indice_atual, lista_faixas)
     
-    print(f"[Processando Flash] {pasta_tema} -> {nome_xml} | Faixa: {nome_faixa}")
+    print(f"[Processando Mistral] {pasta_tema} -> {nome_xml} | Faixa: {nome_faixa}")
 
     redacao_original_fatiada = {}
     try:
@@ -272,7 +297,7 @@ async def processar_redacao_xml(info_xml, indice_atual, lista_faixas, dados_do_t
     except Exception as e:
         print(f"[Erro XML] Falha ao processar {nome_xml}: {e}")
 
-    resultado_llm = await chamar_gemini_unificado(prompt_escolhido, pasta_tema, texto_comando, texto_motivadores)
+    resultado_llm = await chamar_mistral_unificado(prompt_escolhido, pasta_tema, texto_comando, texto_motivadores)
     
     if resultado_llm:
         try:
@@ -295,6 +320,7 @@ async def processar_redacao_xml(info_xml, indice_atual, lista_faixas, dados_do_t
                 "comando_tematico": dados_do_tema.get("comando_tematico", {}),
                 "textos_motivadores": dados_do_tema.get("textos_motivadores", {}),
                 "prompt": prompt_escolhido,
+                "modelo": MODELO,
                 "redacao_original": redacao_original_fatiada,
                 "redacao_gerada": redacao_gerada_fatiada,
                 "mapeamento_frases": mapeamento_frases_final
@@ -307,7 +333,7 @@ async def processar_redacao_xml(info_xml, indice_atual, lista_faixas, dados_do_t
                 json.dump(dados_saida, f, ensure_ascii=False, indent=2)
                 
             salvar_processado(f"{pasta_tema}/{nome_xml}")
-            print(f"[Sucesso Flash] Gravado: {nome_saida}")
+            print(f"[Sucesso Mistral] Gravado: {nome_saida}")
             
             return True
         except Exception as e:
@@ -353,7 +379,7 @@ async def main():
         print("[Diagnóstico] Exemplos de chaves no mapa_temas:", list(mapa_temas.keys())[:6])
         
     if tarefas:
-        print(f"Iniciando processamento (Flash) de {len(tarefas)} redações XML...")
+        print(f"Iniciando processamento (Mistral - {MODELO}) de {len(tarefas)} redações XML...")
         await asyncio.gather(*tarefas)
         print("\nProcessamento completo!")
     else:
