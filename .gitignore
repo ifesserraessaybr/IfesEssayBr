@@ -2,6 +2,7 @@
 dataset/TopicAlignment/Strategy1/mapping/*
 dataset/TopicAlignment/Strategy1/synthetic_essays/*
 dataset/TopicAlignment/Strategy1/results/*
+dataset/TopicAlignment/Strategy2/synthetic_essays/*
 dataset/TopicAlignment/json_dataset/*
 dataset/TopicAlignment/aes-pt/*
 aes-pt - original
